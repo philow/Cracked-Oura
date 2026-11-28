@@ -10,7 +10,11 @@ let mainWindow;
 let pythonProcess = null;
 let tray = null;
 let isQuitting = false;
-const isDev = process.env.NODE_ENV === 'development';
+// Derive dev/prod from the packaging state instead of an inline NODE_ENV env
+// var: `NODE_ENV=development electron .` is bash syntax and fails under cmd.exe
+// on Windows. `app.isPackaged` is false whenever the app runs from source, which
+// is exactly the development case.
+const isDev = !electron_1.app.isPackaged;
 function createTray() {
     // We are in shell/electron/main.ts (compiled to dist-electron/main.js)
     // So __dirname is shell/dist-electron

@@ -9,6 +9,8 @@ python-multipart
 httpx
 playwright
 requests
+# Required to produce the frozen backend executable (see build.spec).
+pyinstaller
 langchain
 langchain-community
 langchain-ollama

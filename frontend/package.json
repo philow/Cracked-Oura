@@ -9,13 +9,20 @@
   "scripts": {
     "dev": "concurrently \"npm run dev:react\" \"npm run dev:electron\"",
     "dev:react": "vite",
-    "dev:electron": "wait-on tcp:5173 && tsc -p electron/tsconfig.json && echo '{\"type\":\"commonjs\"}' > dist-electron/package.json && NODE_ENV=development electron .",
-    "build:backend": "cd ../backend && ./venv/bin/python -m PyInstaller --noconfirm build.spec && cd ../frontend",
-    "build": "node -e \"require('fs').rmSync('dist', {recursive: true, force: true})\" && npm run build:backend && tsc -b && vite build && tsc -p electron/tsconfig.json && echo '{\"type\":\"commonjs\"}' > dist-electron/package.json && electron-builder",
+    "dev:electron": "wait-on tcp:5173 && tsc -p electron/tsconfig.json && node scripts/write-electron-pkg.mjs && electron .",
+    "setup:backend": "node scripts/setup-backend.mjs",
+    "build:backend": "node scripts/build-backend.mjs",
+    "build:win": "npm run build -- --win",
+    "build:mac": "npm run build -- --mac",
+    "build:linux": "npm run build -- --linux",
+    "build": "node -e \"require('node:fs').rmSync('dist', {recursive: true, force: true})\" && npm run build:backend && tsc -b && vite build && tsc -p electron/tsconfig.json && node scripts/write-electron-pkg.mjs && electron-builder --publish never",
     "lint": "eslint .",
     "preview": "vite preview"
   },
   "build": {
+    "directories": {
+      "output": "release"
+    },
     "extraResources": [
       {
         "from": "../backend/dist/backend",
@@ -89,5 +96,9 @@
     "typescript-eslint": "^8.46.4",
     "vite": "^7.2.4",
     "wait-on": "^9.0.3"
+  },
+  "allowScripts": {
+    "electron@39.2.7": true,
+    "esbuild@0.27.2": true
   }
 }

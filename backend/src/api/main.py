@@ -5,6 +5,7 @@ from backend.src.database import init_db
 
 import asyncio
 import logging
+import sys
 from datetime import datetime, timedelta
 from backend.src.automation import automator
 from backend.src.ingestion import OuraParser
@@ -23,13 +24,17 @@ import os
 log_dir = get_user_data_dir()
 log_file = os.path.join(log_dir, "backend_debug.log")
 
+# A windowed (console=False) Windows build has no console, so sys.stderr can be
+# None and a StreamHandler would raise on every log record. Keep file logging in
+# that case instead of losing the whole logging setup.
+_handlers = [logging.FileHandler(log_file)]
+if sys.stderr is not None:
+    _handlers.append(logging.StreamHandler())
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    handlers=[
-        logging.FileHandler(log_file),
-        logging.StreamHandler()
-    ]
+    handlers=_handlers
 )
 logger = logging.getLogger("API")
 logger.info(f"API Starting... Logging to {log_file}")
@@ -373,15 +378,22 @@ async def background_worker():
 from fastapi.staticfiles import StaticFiles
 import os
 
-# Robustly find the frontend/dist directory relative to this file
-# engine/src/api/main.py -> ../../../frontend/dist
+# Robustly find the frontend/dist directory.
+# Dev / source checkout: backend/src/api/main.py -> ../../../frontend/dist
+# Frozen bundle: PyInstaller unpacks data into sys._MEIPASS, so look for a
+# bundled copy there too. The packaged desktop app loads the UI from the asar and
+# does not depend on this mount, but serving it makes the same executable usable
+# as a plain web server (useful for the future PWA/mobile front-end).
 current_dir = os.path.dirname(os.path.abspath(__file__))
-dist_dir = os.path.join(current_dir, "../../../frontend/dist")
+dist_candidates = [
+    os.path.join(current_dir, "../../../frontend/dist"),
+    os.path.join(getattr(sys, "_MEIPASS", ""), "frontend_dist"),
+]
+dist_dir = next((path for path in dist_candidates if path and os.path.exists(path)), None)
 
-if os.path.exists(dist_dir):
+if dist_dir:
+    logger.info(f"Serving frontend from {dist_dir}")
     app.mount("/", StaticFiles(directory=dist_dir, html=True), name="static")
-else:
-    pass
 
 
 if __name__ == "__main__":
@@ -392,7 +404,11 @@ if __name__ == "__main__":
     if getattr(sys, 'frozen', False):
         try:
             # Production (Frozen)
-            uvicorn.run(app, host="127.0.0.1", port=8000, reload=False)
+            # log_config=None keeps our already-configured root logger (file output).
+            # uvicorn's default log config points its formatter at sys.stderr, which
+            # is None in a windowed Windows build: launching the exe without a
+            # console would otherwise die with "Unable to configure formatter".
+            uvicorn.run(app, host="127.0.0.1", port=8000, reload=False, log_config=None)
         except Exception as e:
             # Emergency logging if startup fails
             from backend.src.paths import get_user_data_dir

@@ -94,22 +94,49 @@ We welcome contributions.
 git clone https://github.com/EIrno/Cracked-Oura.git
 cd Cracked-Oura
 
-# 2. Setup Backend
-cd backend
-python -m venv venv
-source venv/bin/activate  # Windows: venv\Scripts\activate
-pip install -r requirements.txt
-
-# 3. Setup Frontend
-cd ../frontend
+# 2. Install dependencies (creates backend/venv and installs the Python stack)
+cd frontend
 npm install
+npm run setup:backend
+
+# 3. Run in development (Vite + Electron; Electron starts the backend itself)
 npm run dev
 ```
 
+> **Windows, macOS and Linux use the same commands.** The npm scripts resolve the
+> correct virtualenv interpreter for the platform (`venv\Scripts\python.exe` on
+> Windows, `venv/bin/python` elsewhere), so there is no `source venv/bin/activate`
+> step any more.
+
 ### Build for Production
-To create a standalone application installer:
+To create a standalone installer for your current platform:
 ```bash
 cd frontend
 npm run build
-# Output will be in frontend/dist-electron/
 ```
+
+Or target a platform explicitly:
+```bash
+npm run build:win     # Windows: NSIS installer (.exe)
+npm run build:mac     # macOS: .dmg
+npm run build:linux   # Linux: AppImage + .deb
+```
+
+The installers are written to `frontend/release/`. The build pipeline:
+
+1. `npm run build:backend` freezes the FastAPI backend with PyInstaller
+   ([backend/build.spec](backend/build.spec)) into `backend/dist/backend/`.
+2. Vite builds the renderer and TypeScript compiles the Electron main process.
+3. electron-builder packages both, embedding the backend executable as
+   `resources/backend`, which the Electron main process launches at startup.
+
+> **Building for a different OS than you are on is not supported by this setup.**
+> PyInstaller produces a native executable, so a Windows `.exe` must be built on
+> Windows and a macOS `.dmg` on macOS. Use a CI matrix if you need all three.
+
+> [!NOTE]
+> The packaged app requires internet access on first launch (or first sync) to
+> download the Chromium build Playwright uses for the automated Oura export.
+> It is cached in `%APPDATA%\CrackedOura\browsers` (Windows),
+> `~/Library/Application Support/CrackedOura/browsers` (macOS) or
+> `~/.local/share/CrackedOura/browsers` (Linux).

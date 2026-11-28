@@ -1,5 +1,6 @@
 import asyncio
 import os
+import shutil
 import logging
 from playwright.async_api import async_playwright, expect, Page, BrowserContext, Browser
 from typing import Optional, Dict, Any, Union
@@ -21,7 +22,6 @@ class OuraAutomator:
         self.page: Optional[Page] = None
         self.playwright = None
         self._is_initialized = False
-        self.storage_state_path = os.path.join(os.getcwd(), "oura_session.json")
         self.email: Optional[str] = None
         self.password: Optional[str] = None
         self.base_url = "https://membership.ouraring.com"
@@ -29,10 +29,30 @@ class OuraAutomator:
 
         # Configure Playwright Browser Path
         from .paths import get_user_data_dir
-        
+
+        self.data_dir = str(get_user_data_dir())
+
         # Use a writable directory for browsers
-        self.browser_dir = os.path.join(get_user_data_dir(), "browsers")
+        self.browser_dir = os.path.join(self.data_dir, "browsers")
         os.environ["PLAYWRIGHT_BROWSERS_PATH"] = self.browser_dir
+
+        # Session cookies must live in the per-user data directory rather than the
+        # process working directory. A packaged Windows build is spawned with
+        # cwd = resources\backend, which is NOT writable when the app is installed
+        # machine-wide under C:\Program Files, so saving the session there fails.
+        self.storage_state_path = os.path.join(self.data_dir, "oura_session.json")
+        self._migrate_legacy_session()
+
+    def _migrate_legacy_session(self):
+        """Carries over a session file written by older builds into the CWD."""
+        legacy_path = os.path.join(os.getcwd(), "oura_session.json")
+        if os.path.exists(self.storage_state_path) or not os.path.exists(legacy_path):
+            return
+        try:
+            shutil.copy2(legacy_path, self.storage_state_path)
+            logger.info(f"Migrated legacy session file to {self.storage_state_path}")
+        except Exception as e:
+            logger.warning(f"Could not migrate legacy session file: {e}")
 
     async def initialize(self, headless: Optional[bool] = None):
         """Initializes the Playwright browser session."""
